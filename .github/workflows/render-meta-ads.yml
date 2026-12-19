@@ -3,52 +3,35 @@ on:
   workflow_dispatch:
     inputs:
       naskah_tts:
-        description: 'Naskah untuk TTS'
+        description: 'Naskah TTS'
         required: true
-      voice_id:
-        description: 'Voice ID (id-ID-GadisNeural/id-ID-ArdiNeural)'
-        required: true
-        default: 'id-ID-GadisNeural'
-      video_asli:
-        description: 'URL/Path klip video asli'
-        required: true
-      video_ai:
-        description: 'URL/Path klip video AI'
-        required: true
+        default: 'Seragam sekolah awet, jarang disetrika tetap rapi! Bahan premium tahan lama. Mau diskon hari ini? Klik tautan, chat admin sekarang!'
       teks_hook:
-        description: 'Teks hook untuk overlay'
+        description: 'Teks hook'
         required: true
+        default: 'Seragam Awet, Anti Lecek!'
+
+permissions:
+  contents: read
 
 jobs:
   render:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Install dependencies
+      - uses: actions/checkout@v4
+      - name: Download video dari Release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          pip install edge-tts
-
-      - name: Generate TTS
-        run: |
-          edge-tts --text "${{ github.event.inputs.naskah_tts }}" --voice "${{ github.event.inputs.voice_id }}" --write-media audio.mp3
-
+          mkdir -p ./input
+          gh release download v1-input --pattern "*.mp4" -D ./input --clobber
       - name: Render Video
         run: |
-          # Perintah ffmpeg: 9:16 (1080x1920), durasi 10 detik.
-          # Posisi teks: Tengah, menghindari area 14% atas (268px) dan 35% bawah (672px).
-          # Menggunakan drawtext untuk overlay.
-          ffmpeg -i "${{ github.event.inputs.video_asli }}" -i "${{ github.event.inputs.video_ai }}" -i audio.mp3 \
-          -filter_complex "[0:v][1:v]concat=n=2:v=1:a=0[v]; [v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,drawtext=text='${{ github.event.inputs.teks_hook }}':x=(w-text_w)/2:y=(h-text_h)/2:fontsize=60:fontcolor=white:box=1:boxcolor=black@0.5[outv]" \
-          -map "[outv]" -map 2:a -t 10 \
-          -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -r 30 -c:a aac -b:a 128k -ac 2 -movflags +faststart \
-          iklan_final.mp4
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install edge-tts
+          edge-tts --text "${{ github.event.inputs.naskah_tts }}" --voice "id-ID-GadisNeural" --write-media audio.mp3
+          ffmpeg -i ./input/*.mp4 -i audio.mp3           -filter_complex "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,drawtext=text='${{ github.event.inputs.teks_hook }}':x=(w-text_w)/2:y=(h-text_h)/2:fontsize=60:fontcolor=white:box=1:boxcolor=black@0.5[outv]"           -map "[outv]" -map 1:a -t 10           -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -r 30 -c:a aac -b:a 128k -ac 2 -movflags +faststart           iklan_final.mp4
+      - uses: actions/upload-artifact@v4
         with:
           name: iklan-meta-10d
           path: iklan_final.mp4
